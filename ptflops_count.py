@@ -11,7 +11,7 @@ from models.colabmodel import *
 
 with torch.cuda.device(0):
 
-  model = TestNet()  
+  model = SketchNet(num_classes=10)
   macs, params = get_model_complexity_info(model, (3, 32, 32), as_strings=True,
   #macs, params = get_model_complexity_info(model, (3, 224, 224), as_strings=True,
                                            print_per_layer_stat=True, verbose=True,flops_units='MMac')

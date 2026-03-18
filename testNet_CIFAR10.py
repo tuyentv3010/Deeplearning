@@ -12,7 +12,6 @@ import torch.optim.lr_scheduler
 import torch.utils.data
 import torchvision.transforms
 import torchvision.datasets
-from models.cross_entropy import LabelSmoothingCrossEntropy
 from models.datasets import *
 # from pathlib import Path
 # sys.path.append(str(Path('.').absolute().parent))
@@ -37,12 +36,12 @@ def get_args():
                         help='Download the specified dataset before running the training.')
     # parser.add_argument('-a', '--architecture', type=str, required=True, help='Model architecture name.')
     parser.add_argument('-a', '--architecture', type=str, default='mobilenetv1_w1', help='Model architecture name.')
-    parser.add_argument('-g', '--gpu-id', default=1, type=int, help='ID of the GPU to use. Set to -1 to use CPU.')
+    parser.add_argument('-g', '--gpu-id', default=0, type=int, help='ID of the GPU to use. Set to -1 to use CPU.')
     parser.add_argument('-j', '--workers', default=4, type=int, help='Number of data loading workers.')
     parser.add_argument('-b', '--batch-size', default=128, type=int, help='Batch size.')
     parser.add_argument('-e', '--epochs', default=20, type=int, help='Number of total epochs to run.')
-    parser.add_argument('-l', '--learning-rate', default=0.1, type=float, help='Initial learning rate.')
-    parser.add_argument('-s', '--schedule', nargs='+', default=[100, 150, 180], type=int,
+    parser.add_argument('-l', '--learning-rate', default=0.01, type=float, help='Initial learning rate.')
+    parser.add_argument('-s', '--schedule', nargs='+', default=[10, 15, 18], type=int,
                         help='Learning rate schedule (epochs after which the learning rate should be dropped).')
     parser.add_argument('-m', '--momentum', default=0.9, type=float, help='SGD momentum.')
     parser.add_argument('-w', '--weight-decay', default=1e-4, type=float, help='SGD weight decay.')
@@ -54,10 +53,21 @@ def get_device(args):
     """
     Determine the device to use for the given arguments.
     """
-    if args.gpu_id >= 0:
-        return torch.device('cuda:{}'.format(args.gpu_id))
-    else:
+    if args.gpu_id < 0:
         return torch.device('cpu')
+
+    if not torch.cuda.is_available():
+        print('CUDA is not available. Falling back to CPU.')
+        return torch.device('cpu')
+
+    device_count = torch.cuda.device_count()
+    if args.gpu_id >= device_count:
+        fallback_id = 0
+        print('Requested gpu-id {} but only {} CUDA device(s) found. Falling back to cuda:{}.'.format(
+            args.gpu_id, device_count, fallback_id))
+        args.gpu_id = fallback_id
+
+    return torch.device('cuda:{}'.format(args.gpu_id))
 
 
 def get_data_loader(args, train):
@@ -65,16 +75,20 @@ def get_data_loader(args, train):
     Return the data loader for the given arguments.
     """
     if args.dataset in ('cifar10', 'cifar100'):
+        normalize = torchvision.transforms.Normalize((0.4914, 0.4822, 0.4465), (0.2470, 0.2435, 0.2616))
+
         # select transforms based on train/val
         if train:
             transform = torchvision.transforms.Compose([
                 torchvision.transforms.RandomCrop(32, padding=4),
                 torchvision.transforms.RandomHorizontalFlip(),
                 torchvision.transforms.ToTensor(),
+                normalize,
             ])
         else:
             transform = torchvision.transforms.Compose([
                 torchvision.transforms.ToTensor(),
+                normalize,
             ])
 
         # cifar10 vs. cifar100
@@ -110,7 +124,7 @@ def get_data_loader(args, train):
         dataset_class(root=args.data_root, train=train, download=True, transform=transform)
 
     # instantiate dataset class and create data loader from it
-    dataset = dataset_class(root=args.data_root, train=train, download=True, transform=transform)
+    dataset = dataset_class(root=args.data_root, train=train, download=args.download, transform=transform)
     return torch.utils.data.DataLoader(dataset, batch_size=args.batch_size, shuffle=True if train else False,
                                        num_workers=args.workers)
 
@@ -176,7 +190,6 @@ def main():
     """
     args = get_args()
     print('Command: {}'.format(' '.join(sys.argv)))
-    args.gpu_id = 0
     device = get_device(args)
     print('Using device {}'.format(device))
 
@@ -189,7 +202,7 @@ def main():
         os.makedirs(pathout)
     # get model
 
-    model = TestNet()
+    model = SketchNet(num_classes=10)
     model = model.to(device)
 
     print(model)
@@ -220,8 +233,7 @@ def main():
     #     f.write('\n')
 
     # define loss function and optimizer
-    train_loss_fn = LabelSmoothingCrossEntropy(smoothing=0.1).to(device)
-    # validate_loss_fn = nn.CrossEntropyLoss().to(device)
+    train_loss_fn = torch.nn.CrossEntropyLoss().to(device)
     criterion = torch.nn.CrossEntropyLoss().to(device)
     optimizer = torch.optim.SGD(params=model.parameters(), lr=args.learning_rate, momentum=args.momentum,
                                 weight_decay=args.weight_decay)

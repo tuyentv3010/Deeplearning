@@ -7,7 +7,7 @@ Created on Sat Oct 22 15:31:57 2022
 from torchsummary import summary
 from models.colabmodel import *
 
-model = TestNet()
+model = SketchNet(num_classes=10)
 
 model = model.cuda()
 print ("model")
@@ -18,5 +18,4 @@ print('Number of model parameters: {}'.format(
     sum([p.data.nelement() for p in model.parameters()])))
 #print(model)
 #model.cuda()
-summary(model, (3, 224, 224))
-#summary(model, (3, 32, 32))
+summary(model, (3, 32, 32))
