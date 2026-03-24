@@ -7,7 +7,7 @@ Created on Sat Oct 22 15:31:57 2022
 from torchsummary import summary
 from models.colabmodel import *
 
-model = TestNet()
+model = Netbt1()
 
 model = model.cuda()
 print ("model")
